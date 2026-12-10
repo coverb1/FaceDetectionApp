@@ -1,334 +1,648 @@
+
+# OpenCV helps us read, process and detect faces in images and videos.
 import cv2 as cv
-# e are importing a tool that helps us create the application window.
+
+# Tkinter helps us create the application window.
 import tkinter as tk
-# filedialog: Allows users to select files from their computer.
-# messagebox: Shows small messages or warning windows.
-from tkinter import filedialog,messagebox,ttk
-# - Image helps us open, edit, and resize images.
-# - ImageTk helps us display images inside a Tkinter window.
-from PIL import image, imageTK
-import numpy as np
-# json is used to store and read data in JSON format.
-import json 
-# threading helps a program perform different tasks without stopping everything else
-import threading
+
+# Import file dialogs, message boxes and themed widgets.
+from tkinter import filedialog, messagebox, ttk
+
+# Pillow helps us prepare images for display in Tkinter.
+from PIL import Image, ImageTk
+
+# JSON helps us save and load settings.
+import json
+
 
 class FaceDetectionApp:
 
     def __init__(self, root):
 
+        # Store the main application window.
         self.root = root
-        self.root.title("Advanced FaceDetection App")
-        self.root.geometry("800x900")
 
-        # Create style
+        # Set the window title and size.
+        self.root.title("Advanced Face Detection App")
+        self.root.geometry("900x750")
+
+        # Set the application style.
         self.style = ttk.Style()
         self.style.theme_use("clam")
 
-        # Initialize variables
+        # Store the uploaded image.
         self.image = None
+
+        # Store the image after face detection.
+        self.processed_image = None
+
+        # Store the video camera.
         self.video_capture = None
+
+        # Track whether video processing is running.
         self.is_processing_video = False
 
-        # Load face detection model
+        # Create the settings variables.
+        self.scale_factor = tk.DoubleVar(value=1.1)
+        self.min_neighbors = tk.IntVar(value=5)
+        self.min_size = tk.IntVar(value=30)
+
+        # Create the video source variable.
+        # 0 normally means the computer's default webcam.
+        self.video_source = tk.StringVar(value="0")
+
+        # Load the Haar Cascade face detection model.
         self.cascade = cv.CascadeClassifier(
             cv.data.haarcascades +
             "haarcascade_frontalface_default.xml"
         )
 
-        # Create Notebook
+        # Check whether the Haar Cascade model loaded correctly.
+        if self.cascade.empty():
+            messagebox.showerror(
+                "Error",
+                "Could not load the Haar Cascade model."
+            )
+            self.root.destroy()
+            return
+
+        # Create the notebook that holds the three tabs.
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill="both", expand=True)
 
-        # Create Frames
+        # Create the three tabs.
         self.image_tab = ttk.Frame(self.notebook)
         self.video_tab = ttk.Frame(self.notebook)
         self.settings_tab = ttk.Frame(self.notebook)
 
-        # Add tabs
+        # Add the tabs to the notebook.
         self.notebook.add(self.image_tab, text="Image Processing")
         self.notebook.add(self.video_tab, text="Video Processing")
         self.notebook.add(self.settings_tab, text="Settings")
 
-        # Setup interfaces
+        # Create the interface for each tab.
         self.setup_image_tab()
         self.setup_video_tab()
         self.setup_settings_tab()
 
-        # Load settings
+        # Load previously saved settings.
         self.load_settings()
 
-    
-def setup_image_tab(self):
-    # Create upload image button
-    self.upload = ttk.Button(
-        self.image_tab,
-        text="Upload Image",
-        command=self.upload_image
-    )
-    self.upload.pack(pady=10)
+        # Stop the webcam when the user closes the window.
+        self.root.protocol("WM_DELETE_WINDOW", self.close_app)
 
-    # Create detect faces button
-    self.detect_button = ttk.Button(
-        self.image_tab,
-        text="Detect Faces",
-        command=self.detect_faces,
-        state=tk.DISABLED
-    )
-    self.detect_button.pack(pady=10)
+    # --------------------------------------------------
+    # IMAGE PROCESSING TAB
+    # --------------------------------------------------
 
-    # Create image display area
-    self.display_label = ttk.Label(self.image_tab)
-    self.display_label.pack(expand=True)
+    def setup_image_tab(self):
 
-
-
-def setup_video_tab(self):
-    self.video_souce=tk.StringVar(value="0")
-    self.video_source_entry=ttk.Entry(self.video_tab,textvariable=self.video.source)
-    self.video_source_entry.pack(pady=10)
-
-    self.start_video_button=ttk.Button(self.video_tab,text="Start video processing",command=self.start_video_processing)
-    self.start_video_button.pack(pady=10)
-    self.stop_video_button=ttk.Button(self.video_tab, text="stop Video Processing",
-                                      command=self.stop_video_processing, stake=tk.DISABLED)
-    self.stop_video_button.pack(pady=10)
-
-    self.video_label=ttk.Label(self.video_tab)
-    self.video_label.pack(expand=True)
-
-def setup_settings_tab(self):
-    self.scale_factor=tk.DoubleVar(value=1)
-    self.min_neighbors=tk.IntVar(value=5)
-    self.min_size=tk.IntVar(value=30)
-
-    ttk.Label(self.settings_tab, text="scaleFactor:").grid(row=0,column=0,padx=5,pady=5)
-    ttk.Entry(self.settings_tab, textvariable=self.min_neighbors).grid(row=0,column=1,padx=5,pady=5)
-
-    ttk.Label(self.settings_tab, text="Min Neighbors:").grid(row=1,column=0,padx=5,pady=5)
-    ttk.Entry(self.settings_tab, textvariable=self.scale_factor).grid(row=1,column=1,padx=5,pady=5)
-
-    ttk.Label(self.settings_tab, text="Min Size:").grid(row=2,column=0,padx=5,pady=5)
-    ttk.Entry(self.settings_tab, textvariable=self.min_size).grid(row=2,column=1,padx=5,pady=5)
-
-    ttk.Button(self.settings_tab, text="save settings", command=self.save.settings).grid(row=3,column=0,columnspan=2,padx=5,pady=5)
-
-def uploadImages(self):
-
-    # Open a window to select an image
-    filePath = filedialog.askopenfilename(
-        filetypes=[("Images Files", "*.jpg *.png *.jpeg")])
-    # Check if the user selected an image
-    if filePath:
-        # Read the selected image using OpenCV
-        self.image = cv2.imread(filePath)
-        # Display the image
-        self.show_image(self.image)
-        # Enable the Detect button
-        self.detect_button.config(state=tk.NORMAL)
-
-def detect_faces(self):
-    if self.image is None:
-        messagebox.showwarning("Warning", "Please upload image first")
-        return
-    # Convert image to grayscale
-    gray = cv2.cvtColor(self.image, cv2.COLOR_BGR2GRAY)
-    # Detect faces
-    faces = self.cascade.detectMultiScale(
-        gray,
-        scaleFactor=self.scale_factor.get(),
-        minNeighbors=self.min_neighbors.get(),
-        minSize=(self.min_size.get(), self.min_size.get())
-    )
-    # Draw rectangles around detected faces
-    for (x, y, w, h) in faces:
-        cv2.rectangle( self.image,(x, y),(x + w, y + h),(250, 0, 0),2)
-
-    # Display the image
-    self.show_image(self.image)
-
-    # Enable Save button
-    self.save_button.config(state=tk.NORMAL)
-
-def showImage(self, cv_img):
-
-    # Convert BGR to RGB
-    cv_img_rgb = cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB)
-
-    # Convert image to Pillow format
-    img_pil = Image.fromarray(cv_img_rgb)
-
-    # Convert Pillow image to Tkinter format
-    img_tk = ImageTk.PhotoImage(image=img_pil)
-
-    # Keep a reference to the image
-    self.display_label.imgtk = img_tk
-
-    # Display the image
-    self.display_label.configure(image=img_tk)
-
-def save_image(self):
-    if self.images is None:
-        messagebox.showwarning("Warning","No processed image to save!")
-        return
-    file_path=filedialog.asksaveasfilename(defaultextension=".jpg",filetypes=[("jpeg files","*jpg")])
-    if file_path:
-        cv2.imwrite(file_path,self.image)
-        messagebox.showinfo("success , image saved sucessful!")
-
-def start_videoRPocessing(self):
-    try:
-        source=int(self.video_source.get())
-    except ValueError:
-        source=self.video.source.get()
-
-    self.video_capture=cv2.videoCapture(source)
-    if not self.video_capture.isOpened():
-        messagebox.showerror("Error","could not open video source")
-        return
-    self.is_processing_video=True
-    self.start_video_button.confing(stake=tk.DISABLED)
-    self.stop_video_button.config(stake=tk.NORMAL)
-
-    threading.Thread(target=self.process_video,daemon=True).start()
-
-# when the user clicks the Stop button, this function stops the camera from running
-def stop_video_processing(self):
-    # Tell the application to stop processing video
-    self.is_processing_video = False
-    # Check if the camera is open
-    if self.video_capture:
-        # Release the camera
-        self.video_capture.release()
-    # Enable the Start Video button
-    self.start_video_button.config(state=tk.NORMAL)
-    self.stop_video_button.config(state=tk.DISABLED)
-
-def process_video(self):
-
-    # Keep processing video while video processing is True
-    while self.is_processing_video:
-        # Try to read a picture from the webcam
-        try:
-            # ret tells us if a picture was received
-            # frame contains the actual picture from the webcam
-            ret, frame = self.video_capture.read()
-        # If an error happens while reading the camera, stop the loop
-        except:
-            break
-        # Check if the webcam failed to give us a picture
-        if not ret:
-            # Stop the loop if no picture was received
-            break
-        # Convert the colour picture (BGR) into a grayscale picture
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        # Search the grayscale picture for faces
-        faces = self.cascade.detectMultiScale(
-            # The grayscale picture that Haar Cascade will examine
-            gray,
-            # Control how the picture size changes during searching
-            scaleFactor=self.scale_factor.get(),
-            # Control how many nearby detections must agree
-            minNeighbors=self.min_neighbors.get(),
-            # Set the smallest face size to search for
-            minSize=(self.min_size.get(), self.min_size.get())
+        # Create the Upload Image button.
+        self.upload_button = ttk.Button(
+            self.image_tab,
+            text="Upload Image",
+            command=self.upload_image
         )
-        # Go through every face found by Haar Cascade
-        # x = left position, y = top position
-        # w = face width, h = face height
+        self.upload_button.pack(pady=10)
+
+        # Create the Detect Faces button.
+        self.detect_button = ttk.Button(
+            self.image_tab,
+            text="Detect Faces",
+            command=self.detect_faces,
+            state=tk.DISABLED
+        )
+        self.detect_button.pack(pady=10)
+
+        # Create the Save Image button.
+        self.save_button = ttk.Button(
+            self.image_tab,
+            text="Save Image",
+            command=self.save_image,
+            state=tk.DISABLED
+        )
+        self.save_button.pack(pady=10)
+
+        # Create the area where the image will appear.
+        self.display_label = ttk.Label(self.image_tab)
+        self.display_label.pack(expand=True, pady=10)
+
+    # --------------------------------------------------
+    # UPLOAD IMAGE
+    # --------------------------------------------------
+
+    def upload_image(self):
+
+        # Open a file selection window.
+        file_path = filedialog.askopenfilename(
+            filetypes=[
+                ("Image Files", "*.jpg *.jpeg *.png *.bmp")
+            ]
+        )
+
+        # Continue only if the user selected a file.
+        if file_path:
+
+            # Read the selected image using OpenCV.
+            self.image = cv.imread(file_path)
+
+            # Check whether OpenCV successfully read the image.
+            if self.image is None:
+                messagebox.showerror(
+                    "Error",
+                    "Could not open the selected image."
+                )
+                return
+
+            # Make a separate copy for processing.
+            self.processed_image = self.image.copy()
+
+            # Display the uploaded image.
+            self.show_image(self.image)
+
+            # Enable the Detect Faces button.
+            self.detect_button.config(state=tk.NORMAL)
+
+            # Disable Save until an image has been processed.
+            self.save_button.config(state=tk.DISABLED)
+
+    # --------------------------------------------------
+    # DETECT FACES IN AN IMAGE
+    # --------------------------------------------------
+
+    def detect_faces(self):
+
+        # Check whether an image has been uploaded.
+        if self.image is None:
+            messagebox.showwarning(
+                "Warning",
+                "Please upload an image first."
+            )
+            return
+
+        # Create a fresh copy so rectangles are not repeatedly drawn.
+        self.processed_image = self.image.copy()
+
+        # Convert the image from colour to grayscale.
+        gray = cv.cvtColor(
+            self.processed_image,
+            cv.COLOR_BGR2GRAY
+        )
+
+        # Detect faces in the grayscale image.
+        faces = self.cascade.detectMultiScale(
+            gray,
+            scaleFactor=self.scale_factor.get(),
+            minNeighbors=self.min_neighbors.get(),
+            minSize=(
+                self.min_size.get(),
+                self.min_size.get()
+            )
+        )
+
+        # Draw a rectangle around every detected face.
         for (x, y, w, h) in faces:
-            # Draw a rectangle around the detected face
-            # (x, y) = starting point
-            # (x+w, y+h) = ending point
-            # (250, 0, 0) = rectangle colour in BGR
-            # 2 = rectangle thickness
-            cv2.rectangle(frame, (x, y), (x+w, y+h), (250, 0, 0), 2)
-        # Display the picture with rectangles in the Tkinter application
+
+            # Draw the rectangle on the processed image.
+            cv.rectangle(
+                self.processed_image,
+                (x, y),
+                (x + w, y + h),
+                (250, 0, 0),
+                2
+            )
+
+        # Display the image with the rectangles.
+        self.show_image(self.processed_image)
+
+        # Enable the Save Image button.
+        self.save_button.config(state=tk.NORMAL)
+
+        # Tell the user how many faces were found.
+        messagebox.showinfo(
+            "Detection Complete",
+            f"Faces detected: {len(faces)}"
+        )
+
+    # --------------------------------------------------
+    # DISPLAY AN IMAGE IN TKINTER
+    # --------------------------------------------------
+
+    def show_image(self, cv_img):
+
+        # Convert OpenCV's BGR image into RGB.
+        cv_img_rgb = cv.cvtColor(
+            cv_img,
+            cv.COLOR_BGR2RGB
+        )
+
+        # Convert the NumPy image array into a Pillow image.
+        img_pil = Image.fromarray(cv_img_rgb)
+
+        # Convert the Pillow image into a Tkinter-compatible image.
+        img_tk = ImageTk.PhotoImage(image=img_pil)
+
+        # Keep a reference so Python does not remove the image.
+        self.display_label.imgtk = img_tk
+
+        # Display the image inside the label.
+        self.display_label.configure(image=img_tk)
+
+    # --------------------------------------------------
+    # SAVE PROCESSED IMAGE
+    # --------------------------------------------------
+
+    def save_image(self):
+
+        # Check whether there is an image to save.
+        if self.processed_image is None:
+            messagebox.showwarning(
+                "Warning",
+                "No processed image to save."
+            )
+            return
+
+        # Open the Save As window.
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".jpg",
+            filetypes=[
+                ("JPEG Files", "*.jpg"),
+                ("PNG Files", "*.png")
+            ]
+        )
+
+        # Continue if the user selected a save location.
+        if file_path:
+
+            # Save the processed image.
+            success = cv.imwrite(
+                file_path,
+                self.processed_image
+            )
+
+            # Check whether saving was successful.
+            if success:
+                messagebox.showinfo(
+                    "Success",
+                    "Image saved successfully!"
+                )
+            else:
+                messagebox.showerror(
+                    "Error",
+                    "Could not save the image."
+                )
+
+    # --------------------------------------------------
+    # VIDEO PROCESSING TAB
+    # --------------------------------------------------
+
+    def setup_video_tab(self):
+
+        # Create a label for the video source.
+        ttk.Label(
+            self.video_tab,
+            text="Video Source (0 = Default Webcam):"
+        ).pack(pady=5)
+
+        # Create an input box for the video source.
+        self.video_source_entry = ttk.Entry(
+            self.video_tab,
+            textvariable=self.video_source
+        )
+        self.video_source_entry.pack(pady=5)
+
+        # Create the Start Video button.
+        self.start_video_button = ttk.Button(
+            self.video_tab,
+            text="Start Video Processing",
+            command=self.start_video_processing
+        )
+        self.start_video_button.pack(pady=10)
+
+        # Create the Stop Video button.
+        self.stop_video_button = ttk.Button(
+            self.video_tab,
+            text="Stop Video Processing",
+            command=self.stop_video_processing,
+            state=tk.DISABLED
+        )
+        self.stop_video_button.pack(pady=10)
+
+        # Create the area where webcam frames will appear.
+        self.video_label = ttk.Label(self.video_tab)
+        self.video_label.pack(expand=True, pady=10)
+
+    # --------------------------------------------------
+    # START VIDEO PROCESSING
+    # --------------------------------------------------
+
+    def start_video_processing(self):
+
+        # Check whether video processing is already running.
+        if self.is_processing_video:
+            return
+
+        # Get the source entered by the user.
+        source = self.video_source.get().strip()
+
+        # Convert a number such as "0" into an integer.
+        # A value such as a video filename remains a string.
+        if source.isdigit():
+            source = int(source)
+
+        # Open the selected video source.
+        self.video_capture = cv.VideoCapture(source)
+
+        # Check whether the video source opened successfully.
+        if not self.video_capture.isOpened():
+
+            messagebox.showerror(
+                "Error",
+                "Could not open the video source."
+            )
+
+            self.video_capture.release()
+            self.video_capture = None
+            return
+
+        # Tell the application to start processing video.
+        self.is_processing_video = True
+
+        # Disable Start while video is running.
+        self.start_video_button.config(state=tk.DISABLED)
+
+        # Enable Stop while video is running.
+        self.stop_video_button.config(state=tk.NORMAL)
+
+        # Start reading video frames.
+        self.process_video()
+
+    # --------------------------------------------------
+    # PROCESS VIDEO FRAMES
+    # --------------------------------------------------
+
+    def process_video(self):
+
+        # Continue only while video processing is active.
+        if not self.is_processing_video:
+            return
+
+        # Read one frame from the camera or video.
+        ret, frame = self.video_capture.read()
+
+        # Check whether a frame was received.
+        if not ret:
+            self.stop_video_processing()
+            return
+
+        # Convert the frame into grayscale.
+        gray = cv.cvtColor(
+            frame,
+            cv.COLOR_BGR2GRAY
+        )
+
+        # Detect faces in the grayscale frame.
+        faces = self.cascade.detectMultiScale(
+            gray,
+            scaleFactor=self.scale_factor.get(),
+            minNeighbors=self.min_neighbors.get(),
+            minSize=(
+                self.min_size.get(),
+                self.min_size.get()
+            )
+        )
+
+        # Go through every detected face.
+        for (x, y, w, h) in faces:
+
+            # Draw a rectangle around the face.
+            cv.rectangle(
+                frame,
+                (x, y),
+                (x + w, y + h),
+                (250, 0, 0),
+                2
+            )
+
+        # Display the current video frame.
         self.show_video_frame(frame)
-    # Clear the displayed picture when video processing stops
-    self.video_label.configure(image=None)  
 
-def show_video_frame(self, frame):
-    # Convert the image from OpenCV's BGR format to RGB format
-    cv_img_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    # Convert the image into Pillow format
-    #Pillow helps to edit to resize in general to work with the image
-    img_pil = Image.fromarray(cv_img_rgb)
-    # Convert the Pillow image into a format Tkinter can display
-    img_tk = ImageTk.PhotoImage(image=img_pil)
-    # Keep a reference to the image so Python does not remove it
-    self.video_label.imgtk = img_tk
-    # Display the image inside the video label
-    self.video_label.configure(image=img_tk)
+        # Schedule the next frame.
+        # Tkinter will call this method again after 10 milliseconds.
+        self.root.after(10, self.process_video)
 
-def save_settings(self):
-    # Create a dictionary to store the face detection settings
-    settings = {
-        # Get the current Scale Factor value
-        "scale_factor": self.scale_factor.get(),
-        # Get the current Min Neighbors value
-        "min_neighbors": self.min_neighbors.get(),
-        # Get the current Min Size value
-        "min_size": self.min_size.get()
-    }
-    # Open a JSON file where we will save the settings
-    # "w" means write or save information
-    with open("face_detection_settings.json", "w") as f:
-        # Save the dictionary information into the JSON file
-        json.dump(settings, f, indent=4)
-    # Show a message telling the user that settings were saved
-    messagebox.showinfo("Success", "Settings saved successfully!")
+    # --------------------------------------------------
+    # DISPLAY VIDEO FRAME
+    # --------------------------------------------------
 
-def load_settings(self):
-    # Try to open and read the saved settings
-    try:
-        # Open the JSON file in read mode
-        # "r" means read information
-        with open("face_detection_settings.json", "r") as f:
-            # Read the saved JSON information
-            # Convert it into a Python dictionary
-            settings = json.load(f)
-        # Get the saved Scale Factor
-        # If it does not exist, use 1.1
-        self.scale_factor.set(settings.get("scale_factor", 1.1))
-        # Get the saved Min Neighbors
-        # If it does not exist, use 5
-        self.min_neighbors.set(settings.get("min_neighbors", 5))
-        # Get the saved Min Size
-        # If it does not exist, use 30
-        self.min_size.set(settings.get("min_size", 30))
-    # If the JSON file does not exist, handle the error
-    except FileNotFoundError:
+    def show_video_frame(self, frame):
 
-        # Do nothing and continue using the default settings
-        pass
+        # Convert the frame from BGR to RGB.
+        cv_img_rgb = cv.cvtColor(
+            frame,
+            cv.COLOR_BGR2RGB
+        )
+
+        # Convert the frame into a Pillow image.
+        img_pil = Image.fromarray(cv_img_rgb)
+
+        # Convert the Pillow image into a Tkinter image.
+        img_tk = ImageTk.PhotoImage(image=img_pil)
+
+        # Keep a reference to the image.
+        self.video_label.imgtk = img_tk
+
+        # Display the frame inside the video label.
+        self.video_label.configure(image=img_tk)
+
+    # --------------------------------------------------
+    # STOP VIDEO PROCESSING
+    # --------------------------------------------------
+
+    def stop_video_processing(self):
+
+        # Tell the application to stop processing video.
+        self.is_processing_video = False
+
+        # Release the camera if it exists.
+        if self.video_capture is not None:
+            self.video_capture.release()
+            self.video_capture = None
+
+        # Clear the displayed video frame.
+        self.video_label.configure(image="")
+
+        # Enable the Start button again.
+        self.start_video_button.config(state=tk.NORMAL)
+
+        # Disable the Stop button.
+        self.stop_video_button.config(state=tk.DISABLED)
+
+    # --------------------------------------------------
+    # SETTINGS TAB
+    # --------------------------------------------------
+
+    def setup_settings_tab(self):
+
+        # Create the Scale Factor label.
+        ttk.Label(
+            self.settings_tab,
+            text="Scale Factor:"
+        ).grid(row=0, column=0, padx=10, pady=10)
+
+        # Create the Scale Factor input box.
+        ttk.Entry(
+            self.settings_tab,
+            textvariable=self.scale_factor
+        ).grid(row=0, column=1, padx=10, pady=10)
+
+        # Create the Min Neighbors label.
+        ttk.Label(
+            self.settings_tab,
+            text="Min Neighbors:"
+        ).grid(row=1, column=0, padx=10, pady=10)
+
+        # Create the Min Neighbors input box.
+        ttk.Entry(
+            self.settings_tab,
+            textvariable=self.min_neighbors
+        ).grid(row=1, column=1, padx=10, pady=10)
+
+        # Create the Min Size label.
+        ttk.Label(
+            self.settings_tab,
+            text="Min Size:"
+        ).grid(row=2, column=0, padx=10, pady=10)
+
+        # Create the Min Size input box.
+        ttk.Entry(
+            self.settings_tab,
+            textvariable=self.min_size
+        ).grid(row=2, column=1, padx=10, pady=10)
+
+        # Create the Save Settings button.
+        ttk.Button(
+            self.settings_tab,
+            text="Save Settings",
+            command=self.save_settings
+        ).grid(
+            row=3,
+            column=0,
+            columnspan=2,
+            padx=10,
+            pady=10
+        )
+
+    # --------------------------------------------------
+    # SAVE SETTINGS
+    # --------------------------------------------------
+
+    def save_settings(self):
+
+        # Check that the settings contain valid values.
+        try:
+            scale = self.scale_factor.get()
+            neighbors = self.min_neighbors.get()
+            size = self.min_size.get()
+
+            if scale <= 1.0 or neighbors < 1 or size < 1:
+                raise ValueError
+
+        except (tk.TclError, ValueError):
+            messagebox.showerror(
+                "Invalid Settings",
+                "Scale Factor must be greater than 1.0. "
+                "Min Neighbors and Min Size must be positive numbers."
+            )
+            return
+
+        # Store the settings in a Python dictionary.
+        settings = {
+            "scale_factor": scale,
+            "min_neighbors": neighbors,
+            "min_size": size
+        }
+
+        # Open the JSON file in write mode.
+        with open("face_detection_settings.json", "w") as f:
+
+            # Save the settings inside the JSON file.
+            json.dump(settings, f, indent=4)
+
+        # Show a success message.
+        messagebox.showinfo(
+            "Success",
+            "Settings saved successfully!"
+        )
+
+    # --------------------------------------------------
+    # LOAD SETTINGS
+    # --------------------------------------------------
+
+    def load_settings(self):
+
+        # Try to open the settings file.
+        try:
+            with open("face_detection_settings.json", "r") as f:
+
+                # Read the saved settings.
+                settings = json.load(f)
+
+            # Apply the saved Scale Factor.
+            self.scale_factor.set(
+                settings.get("scale_factor", 1.1)
+            )
+
+            # Apply the saved Min Neighbors.
+            self.min_neighbors.set(
+                settings.get("min_neighbors", 5)
+            )
+
+            # Apply the saved Min Size.
+            self.min_size.set(
+                settings.get("min_size", 30)
+            )
+
+        # If the file does not exist, use the default settings.
+        except FileNotFoundError:
+            pass
+
+        # Handle invalid JSON or invalid setting values.
+        except (json.JSONDecodeError, tk.TclError, ValueError):
+            messagebox.showwarning(
+                "Settings Warning",
+                "Could not load saved settings. Using default values."
+            )
+
+    # --------------------------------------------------
+    # CLOSE APPLICATION
+    # --------------------------------------------------
+
+    def close_app(self):
+
+        # Stop the camera before closing the application.
+        self.stop_video_processing()
+
+        # Close the application window.
+        self.root.destroy()
+
+
+# --------------------------------------------------
+# MAIN FUNCTION
+# --------------------------------------------------
 
 def main():
-    # Create the main Tkinter application window
+
+    # Create the main Tkinter window.
     root = tk.Tk()
-    # Create an object from our FaceDetectionApp class
-    # Pass the main window to the application
+
+    # Create the FaceDetectionApp object.
     app = FaceDetectionApp(root)
-    # Keep the application running
-    # Wait for the user to click buttons or interact with the window
+
+    # Keep the application running.
     root.mainloop()
 
-# Check if this Python file is being run directly
+
+# Run the main function when this file is executed directly.
 if __name__ == "__main__":
-
-    # Call the main function to start the application
     main()
-
-
-        
-
-
-
-
-
-
-
-
-
-
-
