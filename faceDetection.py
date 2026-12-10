@@ -176,6 +176,152 @@ def save_image(self):
         cv2.imwrite(file_path,self.image)
         messagebox.showinfo("success , image saved sucessful!")
 
+def start_videoRPocessing(self):
+    try:
+        source=int(self.video_source.get())
+    except ValueError:
+        source=self.video.source.get()
+
+    self.video_capture=cv2.videoCapture(source)
+    if not self.video_capture.isOpened():
+        messagebox.showerror("Error","could not open video source")
+        return
+    self.is_processing_video=True
+    self.start_video_button.confing(stake=tk.DISABLED)
+    self.stop_video_button.config(stake=tk.NORMAL)
+
+    threading.Thread(target=self.process_video,daemon=True).start()
+
+# when the user clicks the Stop button, this function stops the camera from running
+def stop_video_processing(self):
+    # Tell the application to stop processing video
+    self.is_processing_video = False
+    # Check if the camera is open
+    if self.video_capture:
+        # Release the camera
+        self.video_capture.release()
+    # Enable the Start Video button
+    self.start_video_button.config(state=tk.NORMAL)
+    self.stop_video_button.config(state=tk.DISABLED)
+
+def process_video(self):
+
+    # Keep processing video while video processing is True
+    while self.is_processing_video:
+        # Try to read a picture from the webcam
+        try:
+            # ret tells us if a picture was received
+            # frame contains the actual picture from the webcam
+            ret, frame = self.video_capture.read()
+        # If an error happens while reading the camera, stop the loop
+        except:
+            break
+        # Check if the webcam failed to give us a picture
+        if not ret:
+            # Stop the loop if no picture was received
+            break
+        # Convert the colour picture (BGR) into a grayscale picture
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        # Search the grayscale picture for faces
+        faces = self.cascade.detectMultiScale(
+            # The grayscale picture that Haar Cascade will examine
+            gray,
+            # Control how the picture size changes during searching
+            scaleFactor=self.scale_factor.get(),
+            # Control how many nearby detections must agree
+            minNeighbors=self.min_neighbors.get(),
+            # Set the smallest face size to search for
+            minSize=(self.min_size.get(), self.min_size.get())
+        )
+        # Go through every face found by Haar Cascade
+        # x = left position, y = top position
+        # w = face width, h = face height
+        for (x, y, w, h) in faces:
+            # Draw a rectangle around the detected face
+            # (x, y) = starting point
+            # (x+w, y+h) = ending point
+            # (250, 0, 0) = rectangle colour in BGR
+            # 2 = rectangle thickness
+            cv2.rectangle(frame, (x, y), (x+w, y+h), (250, 0, 0), 2)
+        # Display the picture with rectangles in the Tkinter application
+        self.show_video_frame(frame)
+    # Clear the displayed picture when video processing stops
+    self.video_label.configure(image=None)  
+
+def show_video_frame(self, frame):
+    # Convert the image from OpenCV's BGR format to RGB format
+    cv_img_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    # Convert the image into Pillow format
+    #Pillow helps to edit to resize in general to work with the image
+    img_pil = Image.fromarray(cv_img_rgb)
+    # Convert the Pillow image into a format Tkinter can display
+    img_tk = ImageTk.PhotoImage(image=img_pil)
+    # Keep a reference to the image so Python does not remove it
+    self.video_label.imgtk = img_tk
+    # Display the image inside the video label
+    self.video_label.configure(image=img_tk)
+
+def save_settings(self):
+    # Create a dictionary to store the face detection settings
+    settings = {
+        # Get the current Scale Factor value
+        "scale_factor": self.scale_factor.get(),
+        # Get the current Min Neighbors value
+        "min_neighbors": self.min_neighbors.get(),
+        # Get the current Min Size value
+        "min_size": self.min_size.get()
+    }
+    # Open a JSON file where we will save the settings
+    # "w" means write or save information
+    with open("face_detection_settings.json", "w") as f:
+        # Save the dictionary information into the JSON file
+        json.dump(settings, f, indent=4)
+    # Show a message telling the user that settings were saved
+    messagebox.showinfo("Success", "Settings saved successfully!")
+
+def load_settings(self):
+    # Try to open and read the saved settings
+    try:
+        # Open the JSON file in read mode
+        # "r" means read information
+        with open("face_detection_settings.json", "r") as f:
+            # Read the saved JSON information
+            # Convert it into a Python dictionary
+            settings = json.load(f)
+        # Get the saved Scale Factor
+        # If it does not exist, use 1.1
+        self.scale_factor.set(settings.get("scale_factor", 1.1))
+        # Get the saved Min Neighbors
+        # If it does not exist, use 5
+        self.min_neighbors.set(settings.get("min_neighbors", 5))
+        # Get the saved Min Size
+        # If it does not exist, use 30
+        self.min_size.set(settings.get("min_size", 30))
+    # If the JSON file does not exist, handle the error
+    except FileNotFoundError:
+
+        # Do nothing and continue using the default settings
+        pass
+
+def main():
+    # Create the main Tkinter application window
+    root = tk.Tk()
+    # Create an object from our FaceDetectionApp class
+    # Pass the main window to the application
+    app = FaceDetectionApp(root)
+    # Keep the application running
+    # Wait for the user to click buttons or interact with the window
+    root.mainloop()
+
+# Check if this Python file is being run directly
+if __name__ == "__main__":
+
+    # Call the main function to start the application
+    main()
+
+
+        
+
 
 
 
