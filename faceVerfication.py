@@ -55,6 +55,9 @@ else:
     if faces2 is not None:
         print("Number of faces in second image",len(faces2))
 
+    for face in faces1:
+        print("face detected")
+
         # Align and crop both faces
         face1 = face_recognizer.alignCrop(img1, faces1[0])
         face2 = face_recognizer.alignCrop(img2, faces2[0])
